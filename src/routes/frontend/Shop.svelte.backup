@@ -1,0 +1,589 @@
+<script>
+  import { onMount } from 'svelte';
+  import ProductCard from '../../lib/components/frontend/ProductCard.svelte';
+  import { Filter, SlidersHorizontal, Search, Heart, Grid, List, X, ChevronDown, RefreshCw } from 'lucide-svelte';
+  import { products, categories as storeCategories } from '../../lib/stores/products';
+
+  let filteredProducts = [];
+  let displayedProducts = [];
+  let filters = {
+    category: [],
+    priceRange: 'all',
+    sortBy: 'popular',
+    search: ''
+  };
+  let showFilters = false;
+  let isLoading = true;
+  let viewMode = 'grid'; // grid or list
+  let currentPage = 1;
+  let productsPerPage = 9;
+  let wishlist = [];
+  let recentlyViewed = [];
+  let priceRange = [0, 5000];
+  let showCompare = false;
+  let compareList = [];
+
+  const sortOptions = [
+    { value: 'popular', label: 'Populer' },
+    { value: 'newest', label: 'Terbaru' },
+    { value: 'price-low', label: 'Harga Terendah' },
+    { value: 'price-high', label: 'Harga Tertinggi' },
+    { value: 'rating', label: 'Rating Tertinggi' }
+  ];
+
+  onMount(() => {
+    // Load saved filters from localStorage
+    const savedFilters = localStorage.getItem('productFilters');
+    if (savedFilters) {
+      filters = JSON.parse(savedFilters);
+    }
+
+    // Load wishlist
+    const savedWishlist = localStorage.getItem('wishlist');
+    if (savedWishlist) {
+      wishlist = JSON.parse(savedWishlist);
+    }
+
+    // Simulasi loading
+    setTimeout(() => {
+      isLoading = false;
+    }, 500);
+  });
+          stock: 8
+        },
+        {
+          id: 3,
+          name: 'Leather Backpack',
+          category: 'Fashion',
+          price: 750000,
+          originalPrice: 900000,
+          discount: 17,
+          image: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=500',
+          rating: 5,
+          reviews: 234,
+          stock: 23
+        },
+        {
+          id: 4,
+          name: 'Running Shoes',
+          category: 'Sports',
+          price: 1200000,
+          image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=500',
+          rating: 4,
+          reviews: 156,
+          badge: 'Sale',
+          stock: 5
+        },
+        {
+          id: 5,
+          name: 'Bluetooth Speaker',
+          category: 'Electronics',
+          
+  // Create categories with counts from store
+  $: categoriesWithCounts = $storeCategories
+    .filter(cat => cat !== 'All')
+    .map(cat => ({
+      value: cat,
+      label: cat,
+      count: $products.filter(p => p.category === cat).length
+    }));
+
+  function applyFilters() {
+    filteredProducts = $products.filter(product => {
+      // Search filter
+      if (filters.search && !product.name.toLowerCase().includes(filters.search.toLowerCase())) {
+        return false;
+      }
+
+      // Category filter
+      if (filters.category.length > 0 && !filters.category.includes(product.category)) {
+        return false;
+      }
+
+      // Price range filter
+      if (filters.priceRange !== 'all') {
+        const [min, max] = filters.priceRange.split('-').map(Number);
+        if (product.price < min || product.price > max) {
+          return false;
+        }
+      }
+
+      // Custom price range
+      if (product.price < priceRange[0] || product.price > priceRange[1]) {
+        return false;
+      }
+
+      return true;
+    });
+
+    // Sort
+    if (filters.sortBy === 'newest') {
+      filteredProducts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    } else if (filters.sortBy === 'price-low') {
+      filteredProducts.sort((a, b) => a.price - b.price);
+    } else if (filters.sortBy === 'price-high') {
+      filteredProducts.sort((a, b) => b.price - a.price);
+    } else if (filters.sortBy === 'rating') {
+      filteredProducts.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    } else if (filters.sortBy === 'popular') {
+      filteredProducts.sort((a, b) => (b.reviews || 0) - (a.reviews || 0));
+    }
+
+    updatePagination();
+  }
+
+  function updatePagination() {
+    const startIndex = (currentPage - 1) * productsPerPage;
+    const endIndex = startIndex + productsPerPage;
+    displayedProducts = filteredProducts.slice(startIndex, endIndex);
+  }
+
+  function toggleWishlist(productId) {
+    const index = wishlist.indexOf(productId);
+    if (index > -1) {
+      wishlist.splice(index, 1);
+    } else {
+      wishlist.push(productId);
+    }
+    localStorage.setItem('wishlist', JSON.stringify(wishlist));
+  }
+
+  function resetFilters() {
+    filters = {
+      category: [],
+      priceRange: 'all',
+      sortBy: 'popular',
+      search: ''
+    };
+    priceRange = [0, 5000];
+    currentPage = 1;
+  }
+
+  function toggleCategory(categoryValue) {
+    const index = filters.category.indexOf(categoryValue);
+    if (index > -1) {
+      filters.category.splice(index, 1);
+    } else {
+      filters.category.push(categoryValue);
+    }
+    filters.category = [...filters.category]; // Trigger reactivity
+  }
+
+  // Reactive statements
+  $: {
+    if ($products && $products.length > 0) {
+      applyFilters();
+    }
+  }
+
+  $: {
+    if (filters) {
+      localStorage.setItem('productFilters', JSON.stringify(filters));
+      applyFilters();
+    }
+  }
+
+  $: totalPages = Math.ceil(filteredProducts.length / productsPerPage);
+
+  $: if (currentPage) {
+    updatePagination();
+  }
+
+  function addToCompare(productId) {
+    if (!compareList.includes(productId)) {
+      if (compareList.length < 3) {
+        compareList.push(productId);
+      } else {
+        compareList.shift();
+        compareList.push(productId);
+      }
+    } else {
+      compareList = compareList.filter(id => id !== productId);
+    }
+  }
+
+  function viewProduct(product) {
+    if (!recentlyViewed.find(p => p.id === product.id)) {
+      recentlyViewed.unshift(product);
+      if (recentlyViewed.length > 5) {
+        recentlyViewed.pop();
+      }
+    }
+  }
+
+  $: if (filters || priceRange) {
+    applyFilters();
+    saveFilters();
+  }
+
+  $: totalPages = Math.ceil(filteredProducts.length / productsPerPage);
+</script>
+
+<div class="min-h-screen bg-gray-50">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <!-- Header -->
+    <div class="mb-8">
+      <h1 class="text-3xl font-bold text-gray-900 mb-2">Semua Produk</h1>
+      <p class="text-gray-600">Menampilkan {filteredProducts.length} produk</p>
+    </div>
+
+    <!-- Search Bar -->
+    <div class="mb-6">
+      <div class="relative max-w-2xl">
+        <Search class="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+        <input
+          type="text"
+          bind:value={filters.search}
+          placeholder="Cari produk..."
+          class="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+        />
+        {#if filters.search}
+          <button
+            on:click={() => filters.search = ''}
+            class="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600"
+          >
+            <X class="w-5 h-5" />
+          </button>
+        {/if}
+      </div>
+    </div>
+
+    <div class="flex flex-col lg:flex-row gap-8">
+      <!-- Sidebar Filters (Desktop) -->
+      <aside class="hidden lg:block w-64">
+        <div class="bg-white rounded-lg shadow-sm p-6 sticky top-4">
+          <div class="flex items-center justify-between mb-6">
+            <h3 class="font-semibold text-lg text-gray-900">Filter</h3>
+            <button
+              on:click={resetFilters}
+              class="text-sm text-gray-500 hover:text-gray-700 flex items-center"
+            >
+              <RefreshCw class="w-4 h-4 mr-1" />
+              Reset
+            </button>
+          </div>
+
+          <!-- Category Filter -->
+          <div class="mb-6">
+            <h4 class="font-medium mb-3 text-gray-900">Kategori</h4>
+            <div class="space-y-2">
+              {#each categoriesWithCounts as category}
+                <label class="flex items-center justify-between cursor-pointer hover:bg-gray-50 p-2 rounded">
+                  <div class="flex items-center">
+                    <input
+                      type="checkbox"
+                      bind:group={filters.category}
+                      value={category.value}
+                      class="mr-2 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span class="text-gray-700">{category.label}</span>
+                  </div>
+                  <span class="text-sm text-gray-400">({category.count})</span>
+                </label>
+              {/each}
+            </div>
+          </div>
+
+          <!-- Price Range Slider -->
+          <div class="mb-6">
+            <h4 class="font-medium mb-3 text-gray-900">Rentang Harga</h4>
+            <div class="space-y-3">
+              <div>
+                <label class="text-sm text-gray-600">Min: Rp {priceRange[0].toLocaleString('id-ID')}</label>
+                <input
+                  type="range"
+                  min="0"
+                  max="5000000"
+                  step="100000"
+                  bind:value={priceRange[0]}
+                  class="w-full"
+                />
+              </div>
+              <div>
+                <label class="text-sm text-gray-600">Max: Rp {priceRange[1].toLocaleString('id-ID')}</label>
+                <input
+                  type="range"
+                  min="0"
+                  max="5000000"
+                  step="100000"
+                  bind:value={priceRange[1]}
+                  class="w-full"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Filters -->
+          <div class="mb-6">
+            <h4 class="font-medium mb-3 text-gray-900">Filter Cepat</h4>
+            <div class="flex flex-wrap gap-2">
+              <button
+                on:click={() => filters.sortBy = 'discount'}
+                class="px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-gray-200"
+              >
+                Ada Diskon
+              </button>
+              <button
+                on:click={() => filteredProducts = filteredProducts.filter(p => p.isNew)}
+                class="px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-gray-200"
+              >
+                Produk Baru
+              </button>
+              <button
+                on:click={() => filteredProducts = filteredProducts.filter(p => p.stock > 10)}
+                class="px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-gray-200"
+              >
+                Tersedia
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Content -->
+      <div class="flex-1">
+        <!-- Toolbar -->
+        <div class="bg-white rounded-lg shadow-sm p-4 mb-6">
+          <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div class="flex items-center space-x-3">
+              <button
+                on:click={() => showFilters = !showFilters}
+                class="lg:hidden bg-gray-100 text-gray-700 rounded-lg px-4 py-2 flex items-center space-x-2"
+              >
+                <SlidersHorizontal size={18} />
+                <span>Filter</span>
+              </button>
+
+              <div class="flex items-center space-x-2">
+                <button
+                  on:click={() => viewMode = 'grid'}
+                  class="p-2 rounded {viewMode === 'grid' ? 'bg-gray-200' : 'hover:bg-gray-100'}"
+                >
+                  <Grid class="w-5 h-5" />
+                </button>
+                <button
+                  on:click={() => viewMode = 'list'}
+                  class="p-2 rounded {viewMode === 'list' ? 'bg-gray-200' : 'hover:bg-gray-100'}"
+                >
+                  <List class="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center space-x-3">
+              <select bind:value={productsPerPage} class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                <option value={9}>9 produk</option>
+                <option value={18}>18 produk</option>
+                <option value={36}>36 produk</option>
+              </select>
+
+              <select bind:value={filters.sortBy} class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                {#each sortOptions as option}
+                  <option value={option.value}>{option.label}</option>
+                {/each}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mobile Filters -->
+        {#if showFilters}
+          <div class="lg:hidden bg-white rounded-lg shadow-sm p-6 mb-6">
+            <h3 class="font-semibold text-lg mb-4">Filter</h3>
+            
+            <div class="mb-4">
+              <h4 class="font-medium mb-2">Kategori</h4>
+              <div class="space-y-2">
+                {#each categories as category}
+                  <label class="flex items-center">
+                    <input
+                      type="checkbox"
+                      bind:group={filters.category}
+                      value={category.value}
+                      class="mr-2"
+                    />
+                    <span>{category.label}</span>
+                  </label>
+                {/each}
+              </div>
+            </div>
+
+            <button
+              on:click={() => showFilters = false}
+              class="w-full bg-gray-900 text-white rounded-lg py-2 mt-4"
+            >
+              Terapkan Filter
+            </button>
+          </div>
+        {/if}
+
+        <!-- Compare Bar -->
+        {#if compareList.length > 0}
+          <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-medium text-blue-900">
+                {compareList.length} produk untuk dibandingkan
+              </span>
+              <div class="flex items-center space-x-2">
+                <button class="text-sm text-blue-600 hover:text-blue-800">
+                  Bandingkan Sekarang
+                </button>
+                <button
+                  on:click={() => compareList = []}
+                  class="text-sm text-gray-500 hover:text-gray-700"
+                >
+                  Hapus
+                </button>
+              </div>
+            </div>
+          </div>
+        {/if}
+
+        <!-- Products Grid/List -->
+        {#if isLoading}
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {#each Array(9) as _}
+              <div class="bg-white rounded-lg shadow-sm overflow-hidden animate-pulse">
+                <div class="h-48 bg-gray-200"></div>
+                <div class="p-4">
+                  <div class="h-4 bg-gray-200 rounded mb-2"></div>
+                  <div class="h-4 bg-gray-200 rounded w-3/4"></div>
+                </div>
+              </div>
+            {/each}
+          </div>
+        {:else if displayedProducts.length > 0}
+          <div class="grid grid-cols-1 {viewMode === 'grid' ? 'sm:grid-cols-2 lg:grid-cols-3' : ''} gap-6">
+            {#each displayedProducts as product}
+              <div class="bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow">
+                <div class="relative">
+                  <img 
+                    src={product.image} 
+                    alt={product.name} 
+                    class="w-full {viewMode === 'grid' ? 'h-48' : 'h-32'} object-cover"
+                    on:click={() => viewProduct(product)}
+                  />
+                  
+                  <!-- Badges -->
+                  <div class="absolute top-2 left-2 flex flex-col gap-1">
+                    {#if product.badge}
+                      <span class="bg-gray-900 text-white px-2 py-1 rounded text-xs font-medium">
+                        {product.badge}
+                      </span>
+                    {/if}
+                    {#if product.discount}
+                      <span class="bg-red-500 text-white px-2 py-1 rounded text-xs font-medium">
+                        -{product.discount}%
+                      </span>
+                    {/if}
+                  </div>
+
+                  <!-- Actions -->
+                  <div class="absolute top-2 right-2 flex flex-col gap-2">
+                    <button
+                      on:click={() => toggleWishlist(product.id)}
+                      class="bg-white/90 backdrop-blur-sm p-2 rounded-full hover:bg-white transition-colors"
+                    >
+                      <Heart 
+                        class="w-4 h-4 {wishlist.includes(product.id) ? 'fill-red-500 text-red-500' : 'text-gray-600'}" 
+                      />
+                    </button>
+                    <button
+                      on:click={() => addToCompare(product.id)}
+                      class="bg-white/90 backdrop-blur-sm p-2 rounded-full hover:bg-white transition-colors"
+                    >
+                      <div class="w-4 h-4 border-2 border-gray-600 rounded {compareList.includes(product.id) ? 'bg-blue-500 border-blue-500' : ''}"></div>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="p-4">
+                  <h3 class="font-semibold text-gray-900 mb-2">{product.name}</h3>
+                  
+                  <div class="flex items-center mb-2">
+                    <div class="flex text-yellow-400">
+                      {#each Array(product.rating) as _}
+                        <svg class="w-4 h-4 fill-current" viewBox="0 0 20 20">
+                          <path d="M10 15l-5.878 3.09 1.123-6.545L.489 6.91l6.572-.955L10 0l2.939 5.955 6.572.955-4.756 4.635 1.123 6.545z"/>
+                        </svg>
+                      {/each}
+                    </div>
+                    <span class="text-sm text-gray-500 ml-2">({product.reviews})</span>
+                  </div>
+
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <p class="text-lg font-bold text-gray-900">Rp {product.price.toLocaleString('id-ID')}</p>
+                      {#if product.originalPrice}
+                        <p class="text-sm text-gray-400 line-through">Rp {product.originalPrice.toLocaleString('id-ID')}</p>
+                      {/if}
+                    </div>
+                    <span class="text-xs text-gray-500">
+                      Stok: {product.stock}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            {/each}
+          </div>
+
+          <!-- Pagination -->
+          {#if totalPages > 1}
+            <div class="flex justify-center items-center space-x-2 mt-8">
+              <button
+                on:click={() => currentPage = Math.max(1, currentPage - 1)}
+                disabled={currentPage === 1}
+                class="px-3 py-2 border border-gray-300 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+              >
+                Previous
+              </button>
+              
+              {#each Array(totalPages) as _, i}
+                <button
+                  on:click={() => currentPage = i + 1}
+                  class="px-3 py-2 rounded-lg {currentPage === i + 1 ? 'bg-gray-900 text-white' : 'border border-gray-300 hover:bg-gray-50'}"
+                >
+                  {i + 1}
+                </button>
+              {/each}
+              
+              <button
+                on:click={() => currentPage = Math.min(totalPages, currentPage + 1)}
+                disabled={currentPage === totalPages}
+                class="px-3 py-2 border border-gray-300 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50"
+              >
+                Next
+              </button>
+            </div>
+          {/if}
+        {:else}
+          <div class="text-center py-16 bg-white rounded-lg shadow-sm">
+            <p class="text-gray-500 text-lg mb-4">Tidak ada produk yang sesuai dengan filter Anda</p>
+            <button 
+              on:click={resetFilters}
+              class="px-4 py-2 bg-gray-900 text-white rounded-lg hover:bg-gray-800"
+            >
+              Reset Filter
+            </button>
+          </div>
+        {/if}
+      </div>
+    </div>
+
+    <!-- Recently Viewed -->
+    {#if recentlyViewed.length > 0}
+      <div class="mt-12">
+        <h2 class="text-xl font-semibold mb-4">Baru Dilihat</h2>
+        <div class="flex space-x-4 overflow-x-auto pb-4">
+          {#each recentlyViewed as product}
+            <div class="flex-shrink-0 w-48 bg-white rounded-lg shadow-sm p-3">
+              <img src={product.image} alt={product.name} class="w-full h-32 object-cover rounded mb-2" />
+              <h4 class="text-sm font-medium text-gray-900 truncate">{product.name}</h4>
+              <p class="text-sm font-bold text-gray-900">Rp {product.price.toLocaleString('id-ID')}</p>
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
+  </div>
+</div>
